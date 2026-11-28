@@ -1,0 +1,10 @@
+.git
+.venv*
+venv
+var
+**/__pycache__
+codex_bridge/node_modules
+k8s
+tests
+*.db
+.env

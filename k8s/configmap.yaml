@@ -1,0 +1,22 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: newsletter-config
+data:
+  PUBLIC_BASE_URL: "https://newsletter.example.com"   # <- domaine public (sert aussi aux images des e-mails)
+  APP_TIMEZONE: "Europe/Paris"
+  ALLOW_SIGNUP: "true"
+  REQUIRE_EMAIL_VERIFICATION: "true"
+  COOKIE_SECURE: "true"
+  SCHEDULER_ENABLED: "true"
+  SCHEDULER_INTERVAL_SECONDS: "300"
+  # SMTP du serveur pour les e-mails de comptes (vérification, mot de passe oublié)
+  SYSTEM_SMTP_HOST: "smtp.example.com"
+  SYSTEM_SMTP_PORT: "587"
+  SYSTEM_SMTP_SECURITY: "starttls"
+  SYSTEM_SMTP_FROM: "Newsletter Studio <no-reply@example.com>"
+  # LLM local (ex. Ollama dans le cluster), réservé aux e-mails listés
+  DEFAULT_LLM_BASE_URL: "http://ollama.ollama.svc.cluster.local:11434/v1"
+  DEFAULT_LLM_MODEL: "qwen2.5:14b"
+  DEFAULT_LLM_ALLOWED_EMAILS: "admin@example.com"
+  GOOGLE_SERVICE_ACCOUNT_FILE: "/secrets/google/service-account.json"

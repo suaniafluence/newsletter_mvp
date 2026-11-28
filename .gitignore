@@ -72,3 +72,9 @@ dmypy.json
 *.tmp
 *.bak
 *.swp
+
+# Newsletter Studio
+.venv-app/
+codex_bridge/node_modules/
+k8s/secret.yaml
+*.db

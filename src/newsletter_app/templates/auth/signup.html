@@ -1,0 +1,17 @@
+{% extends "auth/_layout.html" %}
+{% block title %}Créer un compte{% endblock %}
+{% block form %}
+<h2>Créer votre espace</h2>
+<form method="post" action="/signup">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label for="name">Nom</label>
+  <input id="name" type="text" name="name" value="{{ name or '' }}" autocomplete="name">
+  <label for="email">E-mail</label>
+  <input id="email" type="email" name="email" value="{{ email or '' }}" required autocomplete="email">
+  <label for="password">Mot de passe</label>
+  <input id="password" type="password" name="password" required minlength="10" autocomplete="new-password">
+  <div class="hint">10 caractères minimum, lettres et chiffres.</div>
+  <button class="btn btn-primary" style="margin-top:18px;width:100%;justify-content:center">Créer mon compte</button>
+</form>
+<p class="small muted" style="margin-top:22px">Déjà inscrit ? <a href="/login">Se connecter</a></p>
+{% endblock %}

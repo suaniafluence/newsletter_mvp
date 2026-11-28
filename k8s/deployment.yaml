@@ -1,0 +1,45 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: newsletter-studio
+  labels: { app: newsletter-studio }
+spec:
+  replicas: 1            # volume RWO + liaisons Codex en mémoire : 1 réplique (le planificateur est protégé par verrou PG)
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app: newsletter-studio }
+  template:
+    metadata:
+      labels: { app: newsletter-studio }
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        fsGroup: 10001
+      containers:
+        - name: app
+          image: newsletter-studio
+          ports: [{ containerPort: 8000, name: http }]
+          envFrom:
+            - configMapRef: { name: newsletter-config }
+            - secretRef: { name: newsletter-secrets }
+          volumeMounts:
+            - { name: data, mountPath: /data }
+            - { name: google, mountPath: /secrets/google, readOnly: true }
+          readinessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            initialDelaySeconds: 20
+            periodSeconds: 30
+          resources:
+            requests: { cpu: 200m, memory: 512Mi }
+            limits: { cpu: "2", memory: 2Gi }
+          securityContext:
+            allowPrivilegeEscalation: false
+      volumes:
+        - name: data
+          persistentVolumeClaim: { claimName: newsletter-data }
+        - name: google
+          secret: { secretName: newsletter-google, optional: true }

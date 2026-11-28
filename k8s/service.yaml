@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: newsletter-studio
+spec:
+  selector: { app: newsletter-studio }
+  ports: [{ port: 80, targetPort: http, name: http }]

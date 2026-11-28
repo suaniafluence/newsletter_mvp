@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Nouvelle newsletter{% endblock %}
+{% block content %}
+<div class="topbar"><div><h1>Nouvelle newsletter</h1><div class="muted">Le résultat est toujours un brouillon : rien n'est envoyé sans votre validation.</div></div></div>
+<form method="post" action="/newsletters/new" class="card" style="max-width:760px">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label for="topic">Thème / sujet</label>
+  <input id="topic" type="text" name="topic" value="{{ s.default_topic }}" placeholder="Ex. : IA générative pour les PME industrielles">
+  <label for="instructions">Consignes pour l'IA (facultatif)</label>
+  <textarea id="instructions" name="instructions" placeholder="Ex. : mettre en avant notre webinaire du 12/12, 4 sections, ton plus direct…"></textarea>
+  <label>Mode</label>
+  <label class="check"><input type="radio" name="mode" value="ai" checked> Générer avec l'IA (texte + images) à partir de mon Drive et du web</label>
+  <label class="check"><input type="radio" name="mode" value="blank"> Partir d'une page blanche et rédiger moi-même</label>
+  <div class="row" style="margin-top:20px"><button class="btn btn-primary">Créer le brouillon</button><a href="/" class="btn">Annuler</a></div>
+</form>
+{% endblock %}

@@ -1,0 +1,21 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: newsletter-studio
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt   # <- adapter à votre cluster
+    nginx.ingress.kubernetes.io/proxy-body-size: "10m"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "120"
+spec:
+  ingressClassName: nginx                          # <- traefik sur k3s par défaut
+  tls:
+    - hosts: [newsletter.example.com]
+      secretName: newsletter-tls
+  rules:
+    - host: newsletter.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service: { name: newsletter-studio, port: { name: http } }

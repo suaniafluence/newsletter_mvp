@@ -1,0 +1,17 @@
+{% extends "auth/_layout.html" %}
+{% block title %}Connexion{% endblock %}
+{% block form %}
+<h2>Connexion</h2>
+<form method="post" action="/login">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label for="email">E-mail</label>
+  <input id="email" type="email" name="email" value="{{ email or '' }}" required autofocus autocomplete="email">
+  <label for="password">Mot de passe</label>
+  <input id="password" type="password" name="password" required autocomplete="current-password">
+  <div class="row" style="justify-content:space-between;margin-top:18px">
+    <a href="/forgot" class="small">Mot de passe oublié ?</a>
+    <button class="btn btn-primary">Se connecter</button>
+  </div>
+</form>
+{% if allow_signup %}<p class="small muted" style="margin-top:22px">Pas encore de compte ? <a href="/signup">Créer un espace</a></p>{% endif %}
+{% endblock %}

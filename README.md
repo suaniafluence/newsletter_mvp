@@ -1,5 +1,9 @@
 # Newsletter MVP - Génération Automatique avec CrewAI
 
+> **Nouveau : Newsletter Studio**, la version web multi-utilisateurs (Drive, ChatGPT Business via Codex, HubSpot,
+> Mailchimp/SMTP, brouillons, automatisation, Kubernetes) : voir [docs/NEWSLETTER_STUDIO.md](docs/NEWSLETTER_STUDIO.md).
+> Le pipeline CLI CrewAI ci-dessous reste disponible (`pip install -e ".[crew]"`).
+
 Système de génération automatique de newsletters personnalisées utilisant CrewAI et des agents d'IA collaboratifs.
 
 ## Description
