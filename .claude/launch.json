@@ -1,0 +1,18 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "newsletter-studio",
+      "runtimeExecutable": ".venv-app/Scripts/python.exe",
+      "runtimeArgs": ["-m", "uvicorn", "newsletter_app.web:app", "--port", "8765"],
+      "port": 8765,
+      "env": {
+        "DATABASE_URL": "sqlite:///./var/dev.db",
+        "DATA_DIR": "./var",
+        "REQUIRE_EMAIL_VERIFICATION": "false",
+        "SCHEDULER_ENABLED": "false",
+        "PUBLIC_BASE_URL": "http://localhost:8765"
+      }
+    }
+  ]
+}

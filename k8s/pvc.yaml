@@ -1,0 +1,10 @@
+# Images générées + identifiants Codex de chaque utilisateur (un dossier CODEX_HOME par compte)
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: newsletter-data
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 10Gi

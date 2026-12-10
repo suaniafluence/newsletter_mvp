@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Envoyer{% endblock %}
+{% block content %}
+<div class="topbar"><div>
+  <div class="small muted"><a href="/newsletters/{{ n.id }}">← Retour au brouillon</a></div>
+  <h1>Envoi définitif</h1>
+  <div class="muted">« {{ n.subject }} » via
+    <strong>{% if s.send_channel == 'mailchimp' %}Mailchimp{% else %}votre boîte mail ({{ s.from_email or 'non configurée' }}){% endif %}</strong></div>
+</div></div>
+{% if not s.postal_address %}<div class="flash error">Renseignez votre adresse postale dans <a href="/settings?tab=sending">Réglages → Envoi</a> : elle est obligatoire en prospection.</div>{% endif %}
+<form method="post" action="/newsletters/{{ n.id }}/send" class="card">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  {% if contacts %}
+  <div class="row" style="justify-content:space-between">
+    <h2>Destinataires ({{ contacts|length }})</h2>
+    <div class="row">
+      <button type="button" class="btn btn-sm" data-check="all">Tout cocher</button>
+      <button type="button" class="btn btn-sm" data-check="none">Tout décocher</button>
+      <button type="button" class="btn btn-sm" data-check="hubspot">Seulement HubSpot</button>
+    </div>
+  </div>
+  <table>
+    <thead><tr><th></th><th>E-mail</th><th>Nom</th><th>Entreprise</th><th>Source</th></tr></thead>
+    <tbody>
+    {% for c in contacts %}
+      <tr><td><input type="checkbox" name="contact_ids" value="{{ c.id }}" data-source="{{ c.source }}" checked></td>
+        <td>{{ c.email }}</td><td>{{ c.first_name }} {{ c.last_name }}</td><td>{{ c.company }}</td><td class="small muted">{{ c.source }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <label for="confirm">Pour confirmer, tapez <strong>ENVOYER</strong></label>
+  <input id="confirm" type="text" name="confirm" autocomplete="off" style="max-width:240px">
+  <div class="row" style="margin-top:16px"><button class="btn btn-accent">Envoyer maintenant</button><a class="btn" href="/newsletters/{{ n.id }}">Annuler</a></div>
+  {% else %}
+  <div class="empty"><h3>Aucun contact</h3><p class="muted">Ajoutez des contacts ou importez vos prospects HubSpot.</p><a class="btn btn-primary" href="/contacts">Gérer les contacts</a></div>
+  {% endif %}
+</form>
+{% endblock %}

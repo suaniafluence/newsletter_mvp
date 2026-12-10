@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}Contacts{% endblock %}
+{% block content %}
+<div class="topbar">
+  <div><h1>Contacts &amp; prospects</h1><div class="muted">Vos contacts sont privés à votre espace. Les désinscrits sont exclus automatiquement.</div></div>
+  {% if hubspot_ready %}
+  <form method="post" action="/contacts/hubspot"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <button class="btn btn-primary">Importer les prospects HubSpot</button></form>
+  {% else %}<a class="btn" href="/settings?tab=hubspot">Connecter HubSpot</a>{% endif %}
+</div>
+<div class="grid grid-2">
+  <form method="post" action="/contacts" class="card">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <h2>Ajouter un contact</h2>
+    <label>E-mail</label><input type="email" name="email" required>
+    <div class="grid grid-2" style="gap:10px">
+      <div><label>Prénom</label><input type="text" name="first_name"></div>
+      <div><label>Nom</label><input type="text" name="last_name"></div>
+    </div>
+    <label>Entreprise</label><input type="text" name="company">
+    <button class="btn btn-primary" style="margin-top:14px">Ajouter</button>
+  </form>
+  <form method="post" action="/contacts" class="card">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <h2>Import CSV</h2>
+    <label>Une ligne par contact : email;prénom;nom;entreprise</label>
+    <textarea name="bulk" rows="8" placeholder="jeanne@exemple.fr;Jeanne;Martin;ACME"></textarea>
+    <button class="btn" style="margin-top:14px">Importer</button>
+  </form>
+</div>
+<div class="card" style="margin-top:16px">
+  <h2>{{ contacts|length }} contact(s)</h2>
+  <table>
+    <thead><tr><th>E-mail</th><th>Nom</th><th>Entreprise</th><th>Source</th><th>Statut</th><th></th></tr></thead>
+    <tbody>
+    {% for c in contacts %}
+    <tr><td>{{ c.email }}</td><td>{{ c.first_name }} {{ c.last_name }}</td><td>{{ c.company }}</td><td class="small muted">{{ c.source }}</td>
+      <td>{% if c.unsubscribed %}<span class="badge failed">Désinscrit</span>{% else %}<span class="badge sent">Actif</span>{% endif %}</td>
+      <td><form method="post" action="/contacts/{{ c.id }}/delete" data-confirm="Supprimer ce contact ?"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn btn-sm btn-danger">Supprimer</button></form></td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

@@ -1,0 +1,12 @@
+{% extends "auth/_layout.html" %}
+{% block title %}Désinscription{% endblock %}
+{% block form %}
+{% if done %}
+<h2>Vous êtes désinscrit</h2>
+<p>{{ contact.email }} ne recevra plus cette newsletter.</p>
+{% else %}
+<h2>Se désinscrire</h2>
+<p>Ne plus recevoir cette newsletter à l'adresse <strong>{{ contact.email }}</strong> ?</p>
+<form method="post"><button class="btn btn-primary">Confirmer la désinscription</button></form>
+{% endif %}
+{% endblock %}

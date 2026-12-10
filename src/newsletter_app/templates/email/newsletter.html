@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="{{ s.language }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ n.subject }}</title>
+</head>
+<body style="margin:0;padding:0;background:#f3f1ec;">
+  <div style="display:none;max-height:0;overflow:hidden;opacity:0;">{{ n.preheader }}</div>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f3f1ec;">
+    <tr><td align="center" style="padding:24px 12px;">
+      <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background:#ffffff;border-radius:12px;overflow:hidden;font-family:Georgia,'Times New Roman',serif;color:#1d2433;">
+        <tr><td style="background:{{ color }};padding:22px 32px;color:#ffffff;font-family:Arial,Helvetica,sans-serif;">
+          <div style="font-size:13px;letter-spacing:2px;text-transform:uppercase;opacity:.85;">{{ brand }}</div>
+          <div style="font-size:24px;font-weight:bold;margin-top:6px;font-family:Georgia,serif;">{{ n.subject }}</div>
+        </td></tr>
+        {% if hero_url %}
+        <tr><td><img src="{{ hero_url }}" width="600" alt="" style="display:block;width:100%;height:auto;border:0;"></td></tr>
+        {% endif %}
+        <tr><td style="padding:28px 32px 8px;font-size:17px;line-height:1.6;">
+          {% if greeting_name %}<p style="margin:0 0 14px 0;">Bonjour {{ greeting_name|safe }},</p>{% endif %}
+          {{ intro_html|safe }}
+        </td></tr>
+        {% for sec in sections %}
+        <tr><td style="padding:12px 32px;">
+          <div style="border-top:2px solid {{ color }};width:48px;margin:8px 0 14px;"></div>
+          <h2 style="font-size:21px;margin:0 0 12px;color:#14213a;">{{ sec.title }}</h2>
+          {% if sec.image_url %}<img src="{{ sec.image_url }}" width="536" alt="" style="display:block;width:100%;height:auto;border-radius:8px;margin:0 0 14px;">{% endif %}
+          <div style="font-size:16px;line-height:1.65;">{{ sec.body_html|safe }}</div>
+        </td></tr>
+        {% endfor %}
+        <tr><td style="padding:12px 32px 28px;font-size:16px;line-height:1.6;">
+          <div style="background:#f6f3ea;border-radius:10px;padding:18px 20px;">{{ outro_html|safe }}</div>
+        </td></tr>
+        <tr><td style="padding:18px 32px 26px;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:1.5;color:#6b7280;border-top:1px solid #eee;">
+          {{ s.from_name or brand }}{% if s.postal_address %} · {{ s.postal_address }}{% endif %}<br>
+          Vous recevez cet e-mail en raison de votre activité professionnelle.
+          <a href="{{ unsubscribe_url }}" style="color:#6b7280;">Se désinscrire</a>
+        </td></tr>
+      </table>
+    </td></tr>
+  </table>
+</body>
+</html>

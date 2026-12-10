@@ -1,0 +1,238 @@
+{% extends "base.html" %}
+{% block title %}Réglages{% endblock %}
+{% macro secret(name, label, present, hint='') %}
+  <label for="{{ name }}">{{ label }}</label>
+  <input id="{{ name }}" type="password" name="{{ name }}" autocomplete="off" placeholder="{{ '•••••••• (enregistrée — laisser vide pour conserver)' if present else '' }}">
+  {% if present %}<label class="check small"><input type="checkbox" name="clear_{{ name }}"> effacer la valeur enregistrée</label>{% endif %}
+  {% if hint %}<div class="hint">{{ hint|safe }}</div>{% endif %}
+{% endmacro %}
+{% block content %}
+<div class="topbar"><div><h1>Réglages</h1><div class="muted">Les clés et mots de passe sont chiffrés et propres à votre espace.</div></div></div>
+<nav class="tabs">
+  {% for key, label in [('editorial','Ligne éditoriale'),('ai','IA'),('sources','Sources'),('sending','Envoi'),('hubspot','HubSpot'),('schedule','Automatisation'),('connectors','Connecteurs IA'),('account','Compte')] %}
+  <a href="?tab={{ key }}" class="{{ 'active' if tab == key }}">{{ label }}</a>
+  {% endfor %}
+</nav>
+
+{% if tab == 'editorial' %}
+<form method="post" action="/settings/editorial" class="card" style="max-width:760px">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <div class="grid grid-2" style="gap:12px">
+    <div><label>Votre nom</label><input type="text" name="name" value="{{ user.name }}"></div>
+    <div><label>Nom de la newsletter / marque</label><input type="text" name="brand_name" value="{{ s.brand_name }}"></div>
+  </div>
+  <div class="grid grid-2" style="gap:12px">
+    <div><label>Couleur principale</label><input type="text" name="brand_color" value="{{ s.brand_color }}" pattern="#[0-9A-Fa-f]{6}"></div>
+    <div><label>Langue</label><select name="language">{% for code, l in [('fr','Français'),('en','English'),('es','Español'),('de','Deutsch')] %}<option value="{{ code }}" {{ 'selected' if s.language == code }}>{{ l }}</option>{% endfor %}</select></div>
+  </div>
+  <label>Thème par défaut</label><input type="text" name="default_topic" value="{{ s.default_topic }}" placeholder="Utilisé par l'automatisation">
+  <label>Audience cible</label><textarea name="audience_description" rows="3" placeholder="Ex. : dirigeants de PME industrielles en Île-de-France">{{ s.audience_description }}</textarea>
+  <label>Ton</label><input type="text" name="tone" value="{{ s.tone }}">
+  <button class="btn btn-primary" style="margin-top:16px">Enregistrer</button>
+</form>
+
+{% elif tab == 'ai' %}
+<div class="grid grid-2">
+<div class="card">
+  <h2>Compte ChatGPT Business</h2>
+  <p class="muted small">Associez votre compte ChatGPT (Business, Plus ou Pro) via le SDK Codex : la rédaction et les images utilisent alors votre abonnement, sans clé API.</p>
+  <div id="codex-box" data-linked="{{ 'true' if s.codex_linked else 'false' }}">
+    {% if s.codex_linked %}
+      <p><span class="badge sent">Associé</span></p>
+      <form method="post" action="/settings/codex/unlink"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn btn-sm btn-danger">Dissocier</button></form>
+    {% else %}
+      <button class="btn btn-primary" type="button" id="codex-start">Associer mon compte ChatGPT</button>
+      <div id="codex-pending" hidden>
+        <p>1. Ouvrez <a id="codex-url" href="https://auth.openai.com/codex/device" target="_blank" rel="noopener">auth.openai.com/codex/device</a> et connectez-vous.</p>
+        <p>2. Saisissez ce code à 8 caractères :</p>
+        <div class="code-box" id="codex-code">…</div>
+        <p class="small muted"><span class="spinner"></span> En attente de validation… (le code expire après 15 minutes)</p>
+      </div>
+      <div id="codex-error" class="flash error" hidden></div>
+      <p class="hint">Pour un espace ChatGPT Business, l'administrateur doit autoriser la connexion par code d'appareil pour Codex.</p>
+    {% endif %}
+  </div>
+</div>
+
+<form method="post" action="/settings/ai" class="card">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <h2>Fournisseurs</h2>
+  <label>Rédaction (texte)</label>
+  <select name="llm_provider">
+    <option value="codex" {{ 'selected' if s.llm_provider == 'codex' }}>ChatGPT Business (Codex)</option>
+    <option value="api" {{ 'selected' if s.llm_provider == 'api' }}>API compatible OpenAI (clé API)</option>
+    {% if instance_llm %}<option value="instance" {{ 'selected' if s.llm_provider == 'instance' }}>LLM local de l'instance</option>{% endif %}
+  </select>
+  <div class="grid grid-2" style="gap:12px">
+    <div><label>URL de l'API</label><input type="url" name="llm_base_url" value="{{ s.llm_base_url }}"></div>
+    <div><label>Modèle</label><input type="text" name="llm_model" value="{{ s.llm_model }}"></div>
+  </div>
+  {{ secret('llm_api_key', 'Clé API texte', has.llm_api_key_enc, 'OpenAI, Mistral, Groq, OpenRouter, ou un Ollama exposé (<code>…/v1</code>).') }}
+
+  <label style="margin-top:22px">Images</label>
+  <select name="image_provider">
+    <option value="codex" {{ 'selected' if s.image_provider == 'codex' }}>ChatGPT Business (Codex · $imagegen)</option>
+    <option value="api" {{ 'selected' if s.image_provider == 'api' }}>API Images OpenAI</option>
+    <option value="none" {{ 'selected' if s.image_provider == 'none' }}>Pas d'images</option>
+  </select>
+  <div class="grid grid-2" style="gap:12px">
+    <div><label>URL de l'API images</label><input type="url" name="image_base_url" value="{{ s.image_base_url }}"></div>
+    <div><label>Modèle images</label><input type="text" name="image_model" value="{{ s.image_model }}"></div>
+  </div>
+  {{ secret('image_api_key', 'Clé API images', has.image_api_key_enc, 'Laisser vide pour réutiliser la clé texte.') }}
+  <button class="btn btn-primary" style="margin-top:16px">Enregistrer</button>
+</form>
+</div>
+
+{% elif tab == 'sources' %}
+<form method="post" action="/settings/sources" class="card" style="max-width:760px">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <h2>Dossier Google Drive « Actualités »</h2>
+  {% if service_account %}
+  <p class="muted small">Partagez votre dossier (droit <strong>Éditeur</strong>) avec : <code>{{ service_account }}</code>, puis collez l'identifiant du dossier (la fin de son URL : <code>drive.google.com/drive/folders/<strong>XXXX</strong></code>). Docs, PDF, TXT et Markdown sont lus.</p>
+  {% else %}
+  <div class="flash error">Google Drive n'est pas encore configuré sur cette instance (compte de service manquant).</div>
+  {% endif %}
+  <label>ID du dossier source</label><input type="text" name="drive_folder_id" value="{{ s.drive_folder_id }}">
+  <label>ID du dossier où déposer les brouillons (facultatif)</label><input type="text" name="drive_export_folder_id" value="{{ s.drive_export_folder_id }}">
+  <label class="check" style="margin-top:18px"><input type="checkbox" name="use_web_search" {{ 'checked' if s.use_web_search }}> Compléter avec les actualités web de la semaine</label>
+  <button class="btn btn-primary" style="margin-top:16px">Enregistrer</button>
+</form>
+
+{% elif tab == 'sending' %}
+<form method="post" action="/settings/sending" class="card" style="max-width:760px">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label>Canal d'envoi</label>
+  <select name="send_channel">
+    <option value="smtp" {{ 'selected' if s.send_channel == 'smtp' }}>Ma boîte mail (SMTP)</option>
+    <option value="mailchimp" {{ 'selected' if s.send_channel == 'mailchimp' }}>Mailchimp</option>
+  </select>
+  <div class="grid grid-2" style="gap:12px">
+    <div><label>Nom d'expéditeur</label><input type="text" name="from_name" value="{{ s.from_name }}"></div>
+    <div><label>E-mail d'expéditeur / réponse</label><input type="email" name="from_email" value="{{ s.from_email }}"></div>
+  </div>
+  <label>Adresse postale (pied de page, obligatoire)</label><textarea name="postal_address" rows="2">{{ s.postal_address }}</textarea>
+  <h3 style="margin-top:24px">SMTP personnel</h3>
+  <div class="hint">Gmail / Google Workspace : smtp.gmail.com, port 465 (SSL) avec un mot de passe d'application. Les tests sont envoyés via ce SMTP.</div>
+  <div class="grid grid-2" style="gap:12px">
+    <div><label>Serveur</label><input type="text" name="smtp_host" value="{{ s.smtp_host }}"></div>
+    <div class="grid grid-2" style="gap:12px">
+      <div><label>Port</label><input type="number" name="smtp_port" value="{{ s.smtp_port }}"></div>
+      <div><label>Sécurité</label><select name="smtp_security">{% for v in ['starttls','ssl','none'] %}<option {{ 'selected' if s.smtp_security == v }}>{{ v }}</option>{% endfor %}</select></div>
+    </div>
+  </div>
+  <label>Identifiant</label><input type="text" name="smtp_user" value="{{ s.smtp_user }}" autocomplete="off">
+  {{ secret('smtp_password', 'Mot de passe SMTP', has.smtp_password_enc) }}
+  <h3 style="margin-top:24px">Mailchimp</h3>
+  {{ secret('mailchimp_api_key', 'Clé API Mailchimp', has.mailchimp_api_key_enc, 'Format <code>xxxxxxxx-us21</code>.') }}
+  <label>ID de l'audience (liste)</label><input type="text" name="mailchimp_list_id" value="{{ s.mailchimp_list_id }}">
+  <button class="btn btn-primary" style="margin-top:16px">Enregistrer</button>
+</form>
+
+{% elif tab == 'hubspot' %}
+<form method="post" action="/settings/hubspot" class="card" style="max-width:760px">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <h2>HubSpot</h2>
+  <p class="muted small">Créez une <em>application privée</em> HubSpot avec les scopes <code>crm.objects.contacts.read</code>, <code>crm.lists.read</code> et <code>crm.objects.contacts.write</code> (pour tracer les envois), puis collez son jeton.</p>
+  {{ secret('hubspot_token', "Jeton d'application privée", has.hubspot_token_enc) }}
+  <label>Liste HubSpot ciblée (ID, facultatif)</label><input type="text" name="hubspot_list_id" value="{{ s.hubspot_list_id }}">
+  <div class="hint">Si aucune liste n'est indiquée, on filtre par étape du cycle de vie.</div>
+  <label>Étape du cycle de vie</label>
+  <select name="hubspot_lifecycle_stage">
+    {% for v, l in [('lead','Lead'),('marketingqualifiedlead','MQL'),('salesqualifiedlead','SQL'),('opportunity','Opportunité'),('subscriber','Abonné'),('customer','Client'),('','Toutes')] %}
+    <option value="{{ v }}" {{ 'selected' if s.hubspot_lifecycle_stage == v }}>{{ l }}</option>{% endfor %}
+  </select>
+  <button class="btn btn-primary" style="margin-top:16px">Enregistrer</button>
+</form>
+
+{% elif tab == 'schedule' %}
+<form method="post" action="/settings/schedule" class="card" style="max-width:760px">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <h2>Automatisation</h2>
+  <p class="muted small">Un brouillon est généré automatiquement aux jours choisis, et vous recevez un e-mail pour le relire. Aucun envoi n'est fait sans vous.</p>
+  <label class="check"><input type="checkbox" name="schedule_enabled" {{ 'checked' if s.schedule_enabled }}> Activer</label>
+  <label>Jours</label>
+  <div class="row">{% for key, label in days.items() %}<label class="check" style="margin:0 10px 0 0"><input type="checkbox" name="day_{{ key }}" {{ 'checked' if key in s.schedule_days.split(',') }}> {{ label }}</label>{% endfor %}</div>
+  <label>Heure (fuseau de l'instance)</label><input type="number" name="schedule_hour" min="0" max="23" value="{{ s.schedule_hour }}" style="max-width:120px">
+  <button class="btn btn-primary" style="margin-top:16px">Enregistrer</button>
+</form>
+
+{% elif tab == 'connectors' %}
+<div class="card">
+  <h2>Serveur MCP</h2>
+  <p class="muted small">Pilotez Newsletter Studio depuis Claude ou ChatGPT : créer un brouillon, le retoucher, importer vos prospects, envoyer un test… L'assistant n'accède qu'à votre espace et ne peut envoyer qu'après votre confirmation.</p>
+  <label>URL du serveur</label>
+  <div class="row"><input type="text" readonly value="{{ mcp_url }}" id="mcp-url" style="max-width:520px"><button type="button" class="btn btn-sm" data-copy="mcp-url">Copier</button></div>
+</div>
+<div class="grid grid-2" style="margin-top:16px">
+  <div class="card">
+    <h3>Claude (web, Desktop, mobile)</h3>
+    <ol class="small">
+      <li>Paramètres → <strong>Connecteurs</strong> → <strong>Ajouter un connecteur personnalisé</strong>.</li>
+      <li>Nom : <em>Newsletter Studio</em>, URL : l'adresse ci-dessus.</li>
+      <li>Cliquez sur <strong>Se connecter</strong> : vous revenez ici pour autoriser l'accès.</li>
+    </ol>
+    <h3 style="margin-top:16px">Claude Code</h3>
+    <p class="small">Connexion OAuth (puis <code>/mcp</code> → Authenticate) :</p>
+    <pre class="small" style="white-space:pre-wrap">claude mcp add --transport http newsletter {{ mcp_url }}</pre>
+    <p class="small">ou avec un jeton personnel :</p>
+    <pre class="small" style="white-space:pre-wrap">claude mcp add --transport http newsletter {{ mcp_url }} --header "Authorization: Bearer nsk_…"</pre>
+  </div>
+  <div class="card">
+    <h3>ChatGPT (Business, Plus, Pro)</h3>
+    <ol class="small">
+      <li>Paramètres → <strong>Applications et connecteurs</strong> → <strong>Paramètres avancés</strong> → activer le <strong>mode développeur</strong>.</li>
+      <li><strong>Créer</strong> un connecteur : URL du serveur ci-dessus, authentification <strong>OAuth</strong>.</li>
+      <li>Autorisez l'accès sur la page qui s'ouvre. En ChatGPT Business, un administrateur doit autoriser les connecteurs personnalisés.</li>
+    </ol>
+    <h3 style="margin-top:16px">Codex CLI</h3>
+    <pre class="small" style="white-space:pre-wrap">codex mcp add newsletter --url {{ mcp_url }}
+codex mcp login newsletter</pre>
+  </div>
+</div>
+<div class="card" style="margin-top:16px">
+  <h2>Applications autorisées</h2>
+  {% if oauth_clients %}
+  <table><tbody>{% for c in oauth_clients %}
+    <tr><td>{{ c.client_name }}</td><td class="small muted">{{ c.client_id }}</td>
+      <td><form method="post" action="/settings/connectors/client/{{ c.client_id }}/revoke" data-confirm="Révoquer l'accès de {{ c.client_name }} ?"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn btn-sm btn-danger">Révoquer</button></form></td></tr>
+  {% endfor %}</tbody></table>
+  {% else %}<p class="muted small">Aucune application connectée.</p>{% endif %}
+</div>
+<div class="card">
+  <h2>Jetons personnels</h2>
+  <p class="muted small">Pour les clients sans OAuth (scripts, Claude Code). Traitez-les comme des mots de passe.</p>
+  {% if new_token %}
+  <div class="flash ok">Copiez ce jeton maintenant, il ne sera plus affiché :<br>
+    <div class="row" style="margin-top:8px"><input type="text" readonly id="new-token" value="{{ new_token }}" style="max-width:520px"><button type="button" class="btn btn-sm" data-copy="new-token">Copier</button></div></div>
+  {% endif %}
+  {% if personal_tokens %}
+  <table><thead><tr><th>Nom</th><th>Créé le</th><th>Dernière utilisation</th><th></th></tr></thead><tbody>
+  {% for t in personal_tokens %}
+    <tr><td>{{ t.name }}</td><td class="small">{{ t.created_at.strftime('%d/%m/%Y') }}</td>
+      <td class="small muted">{{ t.last_used_at.strftime('%d/%m/%Y %H:%M') if t.last_used_at else 'jamais' }}</td>
+      <td><form method="post" action="/settings/connectors/token/{{ t.id }}/revoke" data-confirm="Révoquer ce jeton ?"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn btn-sm btn-danger">Révoquer</button></form></td></tr>
+  {% endfor %}</tbody></table>
+  {% endif %}
+  <form method="post" action="/settings/connectors/token" class="row" style="margin-top:14px">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="text" name="name" placeholder="Nom du jeton (ex. Claude Code portable)" style="max-width:320px">
+    <button class="btn btn-primary">Créer un jeton</button>
+  </form>
+</div>
+
+{% elif tab == 'account' %}
+<div class="card" style="max-width:760px">
+  <h2>Compte</h2>
+  <p>{{ user.email }}</p>
+  <p class="small"><a href="/forgot">Changer de mot de passe</a></p>
+  <h3 style="margin-top:24px;color:var(--danger)">Supprimer mon espace</h3>
+  <p class="muted small">Supprime définitivement newsletters, contacts, réglages et liaison ChatGPT.</p>
+  <form method="post" action="/settings/account/delete" data-confirm="Supprimer définitivement votre espace ?">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label>Mot de passe</label><input type="password" name="password" required style="max-width:320px">
+    <button class="btn btn-danger" style="margin-top:12px">Supprimer mon espace</button>
+  </form>
+</div>
+{% endif %}
+{% endblock %}

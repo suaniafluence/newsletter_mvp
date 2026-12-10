@@ -1,0 +1,22 @@
+{% extends "auth/_layout.html" %}
+{% block title %}Autoriser l'accès{% endblock %}
+{% block form %}
+<h2>Autoriser « {{ client.client_name }} » ?</h2>
+<p>Cette application demande l'accès à votre espace Newsletter Studio (<strong>{{ user.email }}</strong>). Elle pourra :</p>
+<ul class="small">
+  <li>lire vos newsletters, contacts et réglages (sans vos clés ni mots de passe) ;</li>
+  <li>créer et modifier des brouillons, générer des images, ajouter des contacts, importer vos prospects HubSpot ;</li>
+  <li>envoyer un e-mail de test, et envoyer une newsletter <strong>uniquement après votre confirmation</strong>.</li>
+</ul>
+<p class="hint">Vous serez redirigé vers <code>{{ redirect_host }}</code>. Vous pouvez révoquer cet accès à tout moment dans Réglages → Connecteurs IA.</p>
+<form method="post" action="/oauth/authorize">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  {% for k in ['client_id','redirect_uri','response_type','code_challenge','code_challenge_method','state','scope','resource'] %}
+  <input type="hidden" name="{{ k }}" value="{{ params.get(k, '') }}">
+  {% endfor %}
+  <div class="row" style="margin-top:18px">
+    <button class="btn btn-primary" name="decision" value="allow">Autoriser</button>
+    <button class="btn" name="decision" value="deny">Refuser</button>
+  </div>
+</form>
+{% endblock %}

@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block body %}
+<div class="auth">
+  <section class="auth-hero">
+    <div class="logo" style="padding:0"><span class="logo-mark">N</span> Newsletter Studio</div>
+    <div>
+      <h1>Vos actualités, transformées en newsletter.</h1>
+      <p>Déposez vos sources dans Google Drive, laissez l'IA rédiger et illustrer, relisez le brouillon, puis envoyez à vos prospects HubSpot.</p>
+    </div>
+    <p class="small">Chaque espace est isolé : vos sources, contacts et clés restent les vôtres.</p>
+  </section>
+  <section class="auth-form">
+    <div class="card">
+      {% if flash %}<div class="flash {{ flash.kind }}">{{ flash.message }}</div>{% endif %}
+      {% if error %}<div class="flash error">{{ error }}</div>{% endif %}
+      {% block form %}{% endblock %}
+    </div>
+  </section>
+</div>
+{% endblock %}

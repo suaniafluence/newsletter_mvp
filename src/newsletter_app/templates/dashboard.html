@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}Tableau de bord{% endblock %}
+{% block content %}
+<div class="topbar">
+  <div>
+    <h1>Bonjour{% if user.name %} {{ user.name.split(' ')[0] }}{% endif %}</h1>
+    <div class="muted">
+      {% if s.schedule_enabled %}Automatisation active : brouillon chaque
+        {% for d in s.schedule_days.split(',') %}{{ days_fr.get(d, d) }}{% if not loop.last %}, {% endif %}{% endfor %} à {{ s.schedule_hour }}h.
+      {% else %}Automatisation désactivée — <a href="/settings?tab=schedule">la programmer</a>.{% endif %}
+    </div>
+  </div>
+  <a class="btn btn-primary" href="/newsletters/new">+ Nouvelle newsletter</a>
+</div>
+
+<div class="grid grid-3">
+  <div class="card stat"><div class="muted small">Brouillons à relire</div><div class="value">{{ stats.drafts }}</div></div>
+  <div class="card stat"><div class="muted small">Newsletters envoyées</div><div class="value">{{ stats.sent }}</div></div>
+  <div class="card stat"><div class="muted small">Contacts actifs</div><div class="value">{{ stats.contacts }}</div></div>
+</div>
+
+<div class="card" style="margin-top:16px">
+  <h2>Newsletters</h2>
+  {% if newsletters %}
+  <table>
+    <thead><tr><th>Objet</th><th>Statut</th><th>Origine</th><th>Créée le</th></tr></thead>
+    <tbody>
+    {% for n in newsletters %}
+      <tr>
+        <td><a href="/newsletters/{{ n.id }}">{{ n.subject or n.topic or 'Sans titre' }}</a></td>
+        <td><span class="badge {{ n.status }}">{{ status_labels.get(n.status, n.status) }}</span></td>
+        <td class="muted small">{{ 'Automatique' if n.origin == 'schedule' else 'Manuelle' }}</td>
+        <td class="muted small">{{ n.created_at.strftime('%d/%m/%Y %H:%M') }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <div class="empty">
+    <h3>Aucune newsletter pour l'instant</h3>
+    <p class="muted">Configurez votre IA et vos sources, puis générez un premier brouillon.</p>
+    <div class="row" style="justify-content:center"><a class="btn" href="/settings?tab=ai">Configurer l'IA</a><a class="btn btn-primary" href="/newsletters/new">Créer</a></div>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

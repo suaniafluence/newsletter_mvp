@@ -1,0 +1,111 @@
+{% extends "base.html" %}
+{% block title %}{{ n.subject or 'Brouillon' }}{% endblock %}
+{% block content %}
+<div class="topbar">
+  <div>
+    <div class="small muted"><a href="/">← Tableau de bord</a></div>
+    <h1>{{ n.subject or n.topic or 'Brouillon' }}</h1>
+    <span class="badge {{ n.status }}">{{ status_labels.get(n.status, n.status) }}</span>
+    {% if n.sent_at %}<span class="muted small"> le {{ n.sent_at.strftime('%d/%m/%Y %H:%M') }}</span>{% endif %}
+  </div>
+  {% if n.status == 'draft' %}
+  <div class="row">
+    <form method="post" action="/newsletters/{{ n.id }}/test"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn">M'envoyer un test</button></form>
+    {% if s.drive_folder_id or s.drive_export_folder_id %}
+    <form method="post" action="/newsletters/{{ n.id }}/drive"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn">Déposer sur Drive</button></form>
+    {% endif %}
+    <a class="btn btn-accent" href="/newsletters/{{ n.id }}/send">Valider &amp; envoyer…</a>
+  </div>
+  {% endif %}
+</div>
+
+{% if n.error %}<div class="flash error" style="white-space:pre-line">{{ n.error }}</div>{% endif %}
+
+{% if n.status == 'generating' %}
+<div class="card empty" data-poll="/newsletters/{{ n.id }}/status">
+  <div class="spinner"></div>
+  <h3 style="margin-top:12px">L'IA rédige et illustre votre newsletter…</h3>
+  <p class="muted">Lecture des sources, rédaction puis génération des images. Cela peut prendre quelques minutes ; la page se met à jour toute seule.</p>
+</div>
+{% else %}
+{% set ro = n.status not in ['draft', 'failed'] %}
+<div class="split">
+  <form method="post" action="/newsletters/{{ n.id }}" class="card">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="hidden" name="section_count" value="{{ n.sections|length }}">
+    <fieldset {{ 'disabled' if ro }} style="border:0;padding:0;margin:0">
+    <label for="subject">Objet</label>
+    <input id="subject" type="text" name="subject" value="{{ n.subject }}" maxlength="300">
+    <label for="preheader">Texte d'aperçu</label>
+    <input id="preheader" type="text" name="preheader" value="{{ n.preheader }}" maxlength="300">
+    <label for="intro">Introduction <span class="muted small">(Markdown)</span></label>
+    <textarea id="intro" name="intro">{{ n.intro }}</textarea>
+
+    {% for sec in n.sections %}
+    {% set i = loop.index0 %}
+    <div class="section-block">
+      <div class="row" style="justify-content:space-between"><strong>Section {{ loop.index }}</strong>
+        <label class="check small" style="margin:0"><input type="checkbox" name="s{{ i }}_delete"> supprimer</label></div>
+      <label>Titre</label>
+      <input type="text" name="s{{ i }}_title" value="{{ sec.title }}">
+      <label>Texte <span class="muted small">(Markdown)</span></label>
+      <textarea name="s{{ i }}_body" rows="7">{{ sec.body }}</textarea>
+      {% if sec.image_url %}<img class="thumb" src="{{ sec.image_url }}" alt="">
+        <label class="check small"><input type="checkbox" name="s{{ i }}_remove_image"> retirer l'image</label>{% endif %}
+      <input type="hidden" name="s{{ i }}_image_prompt" value="{{ sec.image_prompt }}">
+    </div>
+    {% endfor %}
+
+    <label for="outro">Conclusion &amp; appel à l'action <span class="muted small">(Markdown)</span></label>
+    <textarea id="outro" name="outro">{{ n.outro }}</textarea>
+    {% if not ro %}
+    <div class="row" style="margin-top:18px">
+      <button class="btn btn-primary">Enregistrer</button>
+      <button class="btn" name="add_section" value="1">+ Ajouter une section</button>
+    </div>
+    {% endif %}
+    </fieldset>
+  </form>
+
+  <div class="sticky">
+    <iframe class="preview-frame" src="/newsletters/{{ n.id }}/preview" title="Aperçu"></iframe>
+    {% if not ro %}
+    <div class="card">
+      <h3>Images IA</h3>
+      <form method="post" action="/newsletters/{{ n.id }}/image">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <label>Emplacement</label>
+        <select name="target">
+          <option value="hero">Image de couverture</option>
+          {% for sec in n.sections %}<option value="{{ loop.index0 }}">Section {{ loop.index }} — {{ sec.title[:40] }}</option>{% endfor %}
+        </select>
+        <label>Description de l'image</label>
+        <textarea name="prompt" rows="3" placeholder="Ex. : illustration éditoriale minimaliste d'une usine connectée, tons verts"></textarea>
+        <button class="btn" style="margin-top:10px">Générer l'image</button>
+      </form>
+    </div>
+    <div class="card">
+      <h3>Régénérer avec l'IA</h3>
+      <form method="post" action="/newsletters/{{ n.id }}/regenerate" data-confirm="Le contenu actuel sera remplacé. Continuer ?">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <textarea name="instructions" rows="3" placeholder="Nouvelles consignes…">{{ n.instructions }}</textarea>
+        <button class="btn" style="margin-top:10px">Régénérer tout le brouillon</button>
+      </form>
+    </div>
+    {% endif %}
+    {% if n.sources %}
+    <div class="card"><h3>Sources utilisées</h3>
+      <ul class="small">{% for src in n.sources %}<li>{{ 'Drive' if src.origin == 'drive' else 'Web' }} — {% if src.url %}<a href="{{ src.url }}" target="_blank" rel="noopener">{{ src.title }}</a>{% else %}{{ src.title }}{% endif %}</li>{% endfor %}</ul>
+    </div>
+    {% endif %}
+    {% if deliveries %}
+    <div class="card"><h3>Envois</h3>
+      {% for d in deliveries %}<div class="small">{{ d.created_at.strftime('%d/%m/%Y %H:%M') }} · {{ d.channel }} · {{ d.recipient_count }} destinataire(s) · <span class="badge">{{ d.status }}</span>{% if d.detail %}<div class="muted" style="white-space:pre-line">{{ d.detail }}</div>{% endif %}</div>{% endfor %}
+    </div>
+    {% endif %}
+    <form method="post" action="/newsletters/{{ n.id }}/delete" data-confirm="Supprimer définitivement cette newsletter ?" style="margin-top:16px">
+      <input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn btn-danger btn-sm">Supprimer</button></form>
+  </div>
+</div>
+{% endif %}
+{% endblock %}
