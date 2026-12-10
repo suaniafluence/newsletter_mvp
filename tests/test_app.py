@@ -1,21 +1,14 @@
 """Tests de l'application web multi-utilisateurs (SQLite en mémoire fichier, services externes simulés)."""
 
-import os
 import re
-import tempfile
 import unittest
 from datetime import datetime
 from unittest import mock
 
-_TMP = tempfile.mkdtemp()
-os.environ.update({
-    "DATABASE_URL": f"sqlite:///{_TMP}/test.db",
-    "DATA_DIR": _TMP,
-    "REQUIRE_EMAIL_VERIFICATION": "false",
-    "SCHEDULER_ENABLED": "false",
-    "APP_SECRET_KEY": "test-secret",
-    "PUBLIC_BASE_URL": "https://news.example.test",
-})
+try:
+    from tests import app_env  # noqa: F401  (configure l'environnement)
+except ImportError:  # exécution depuis le dossier tests
+    import app_env  # noqa: F401
 
 try:
     from fastapi.testclient import TestClient

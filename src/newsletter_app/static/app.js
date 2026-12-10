@@ -8,6 +8,15 @@
     });
   });
 
+  // Copier dans le presse-papiers
+  document.querySelectorAll("[data-copy]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const input = document.getElementById(btn.dataset.copy);
+      try { await navigator.clipboard.writeText(input.value); btn.textContent = "Copié"; }
+      catch (_) { input.select(); }
+    });
+  });
+
   // Suivi de la génération en cours
   const poll = document.querySelector("[data-poll]");
   if (poll) {

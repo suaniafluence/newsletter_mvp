@@ -9,7 +9,7 @@
 {% block content %}
 <div class="topbar"><div><h1>Réglages</h1><div class="muted">Les clés et mots de passe sont chiffrés et propres à votre espace.</div></div></div>
 <nav class="tabs">
-  {% for key, label in [('editorial','Ligne éditoriale'),('ai','IA'),('sources','Sources'),('sending','Envoi'),('hubspot','HubSpot'),('schedule','Automatisation'),('account','Compte')] %}
+  {% for key, label in [('editorial','Ligne éditoriale'),('ai','IA'),('sources','Sources'),('sending','Envoi'),('hubspot','HubSpot'),('schedule','Automatisation'),('connectors','Connecteurs IA'),('account','Compte')] %}
   <a href="?tab={{ key }}" class="{{ 'active' if tab == key }}">{{ label }}</a>
   {% endfor %}
 </nav>
@@ -156,6 +156,70 @@
   <label>Heure (fuseau de l'instance)</label><input type="number" name="schedule_hour" min="0" max="23" value="{{ s.schedule_hour }}" style="max-width:120px">
   <button class="btn btn-primary" style="margin-top:16px">Enregistrer</button>
 </form>
+
+{% elif tab == 'connectors' %}
+<div class="card">
+  <h2>Serveur MCP</h2>
+  <p class="muted small">Pilotez Newsletter Studio depuis Claude ou ChatGPT : créer un brouillon, le retoucher, importer vos prospects, envoyer un test… L'assistant n'accède qu'à votre espace et ne peut envoyer qu'après votre confirmation.</p>
+  <label>URL du serveur</label>
+  <div class="row"><input type="text" readonly value="{{ mcp_url }}" id="mcp-url" style="max-width:520px"><button type="button" class="btn btn-sm" data-copy="mcp-url">Copier</button></div>
+</div>
+<div class="grid grid-2" style="margin-top:16px">
+  <div class="card">
+    <h3>Claude (web, Desktop, mobile)</h3>
+    <ol class="small">
+      <li>Paramètres → <strong>Connecteurs</strong> → <strong>Ajouter un connecteur personnalisé</strong>.</li>
+      <li>Nom : <em>Newsletter Studio</em>, URL : l'adresse ci-dessus.</li>
+      <li>Cliquez sur <strong>Se connecter</strong> : vous revenez ici pour autoriser l'accès.</li>
+    </ol>
+    <h3 style="margin-top:16px">Claude Code</h3>
+    <p class="small">Connexion OAuth (puis <code>/mcp</code> → Authenticate) :</p>
+    <pre class="small" style="white-space:pre-wrap">claude mcp add --transport http newsletter {{ mcp_url }}</pre>
+    <p class="small">ou avec un jeton personnel :</p>
+    <pre class="small" style="white-space:pre-wrap">claude mcp add --transport http newsletter {{ mcp_url }} --header "Authorization: Bearer nsk_…"</pre>
+  </div>
+  <div class="card">
+    <h3>ChatGPT (Business, Plus, Pro)</h3>
+    <ol class="small">
+      <li>Paramètres → <strong>Applications et connecteurs</strong> → <strong>Paramètres avancés</strong> → activer le <strong>mode développeur</strong>.</li>
+      <li><strong>Créer</strong> un connecteur : URL du serveur ci-dessus, authentification <strong>OAuth</strong>.</li>
+      <li>Autorisez l'accès sur la page qui s'ouvre. En ChatGPT Business, un administrateur doit autoriser les connecteurs personnalisés.</li>
+    </ol>
+    <h3 style="margin-top:16px">Codex CLI</h3>
+    <pre class="small" style="white-space:pre-wrap">codex mcp add newsletter --url {{ mcp_url }}
+codex mcp login newsletter</pre>
+  </div>
+</div>
+<div class="card" style="margin-top:16px">
+  <h2>Applications autorisées</h2>
+  {% if oauth_clients %}
+  <table><tbody>{% for c in oauth_clients %}
+    <tr><td>{{ c.client_name }}</td><td class="small muted">{{ c.client_id }}</td>
+      <td><form method="post" action="/settings/connectors/client/{{ c.client_id }}/revoke" data-confirm="Révoquer l'accès de {{ c.client_name }} ?"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn btn-sm btn-danger">Révoquer</button></form></td></tr>
+  {% endfor %}</tbody></table>
+  {% else %}<p class="muted small">Aucune application connectée.</p>{% endif %}
+</div>
+<div class="card">
+  <h2>Jetons personnels</h2>
+  <p class="muted small">Pour les clients sans OAuth (scripts, Claude Code). Traitez-les comme des mots de passe.</p>
+  {% if new_token %}
+  <div class="flash ok">Copiez ce jeton maintenant, il ne sera plus affiché :<br>
+    <div class="row" style="margin-top:8px"><input type="text" readonly id="new-token" value="{{ new_token }}" style="max-width:520px"><button type="button" class="btn btn-sm" data-copy="new-token">Copier</button></div></div>
+  {% endif %}
+  {% if personal_tokens %}
+  <table><thead><tr><th>Nom</th><th>Créé le</th><th>Dernière utilisation</th><th></th></tr></thead><tbody>
+  {% for t in personal_tokens %}
+    <tr><td>{{ t.name }}</td><td class="small">{{ t.created_at.strftime('%d/%m/%Y') }}</td>
+      <td class="small muted">{{ t.last_used_at.strftime('%d/%m/%Y %H:%M') if t.last_used_at else 'jamais' }}</td>
+      <td><form method="post" action="/settings/connectors/token/{{ t.id }}/revoke" data-confirm="Révoquer ce jeton ?"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn btn-sm btn-danger">Révoquer</button></form></td></tr>
+  {% endfor %}</tbody></table>
+  {% endif %}
+  <form method="post" action="/settings/connectors/token" class="row" style="margin-top:14px">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="text" name="name" placeholder="Nom du jeton (ex. Claude Code portable)" style="max-width:320px">
+    <button class="btn btn-primary">Créer un jeton</button>
+  </form>
+</div>
 
 {% elif tab == 'account' %}
 <div class="card" style="max-width:760px">

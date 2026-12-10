@@ -24,7 +24,30 @@ HubSpot (prospects) ───┴────────────────
 | Prospects ciblés | Import HubSpot par liste ou étape du cycle de vie (opt-out exclus) ; trace de l'envoi dans la timeline du contact |
 | Envoi | SMTP personnel (Gmail/Workspace, OVH…) ou Mailchimp ; confirmation « ENVOYER » obligatoire ; lien de désinscription + `List-Unsubscribe` |
 | Automatisation | 1 à 7 fois par semaine, à l'heure choisie ; crée un **brouillon** et prévient par e-mail, n'envoie jamais seul |
+| Pilotage par assistant IA | Serveur MCP + OAuth 2.1 pour Claude et ChatGPT (voir ci-dessous) |
 | Main laissée à l'utilisateur | Création manuelle (page blanche ou IA), édition section par section, régénération d'images, e-mail de test |
+
+## Serveur MCP (Claude et ChatGPT)
+
+L'application expose un serveur **MCP** (Streamable HTTP) sur `https://<domaine>/mcp`, protégé par
+**OAuth 2.1** : découverte RFC 9728 / RFC 8414, enregistrement dynamique des clients (RFC 7591),
+code d'autorisation + **PKCE S256**, jetons d'accès d'une heure et jetons de rafraîchissement à rotation.
+Chaque jeton est rattaché à un utilisateur : l'assistant ne voit que son espace.
+
+| Client | Connexion |
+|---|---|
+| Claude (web, Desktop, mobile) | Paramètres → Connecteurs → Ajouter un connecteur personnalisé → URL `…/mcp` → Se connecter |
+| ChatGPT Business / Plus / Pro | Paramètres → Applications et connecteurs → Avancé → mode développeur → Créer → URL `…/mcp`, OAuth |
+| Claude Code | `claude mcp add --transport http newsletter https://<domaine>/mcp` (OAuth) ou `--header "Authorization: Bearer nsk_…"` |
+| Codex CLI | `codex mcp add newsletter --url https://<domaine>/mcp` puis `codex mcp login newsletter` |
+
+Les jetons personnels (`nsk_…`) et les applications autorisées se gèrent dans **Réglages → Connecteurs IA**
+(révocation immédiate).
+
+Outils : `get_account_overview`, `list_newsletters`, `get_newsletter`, `create_newsletter` (génération IA
+asynchrone), `update_newsletter`, `generate_image`, `list_contacts`, `add_contacts`, `import_hubspot_prospects`,
+`send_test_email`, `send_newsletter_now` (définitif : exige `confirmation="ENVOYER"`, annoté *destructive*),
+ainsi que `search` / `fetch` pour la recherche approfondie de ChatGPT.
 
 ## Lancer en local
 

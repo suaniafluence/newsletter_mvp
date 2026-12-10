@@ -11,12 +11,12 @@ import time
 from collections import defaultdict
 from contextlib import asynccontextmanager
 from pathlib import Path
+from urllib.parse import urlparse
 
 from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
-from email_validator import EmailNotValidError, validate_email
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from starlette.middleware.sessions import SessionMiddleware
@@ -25,13 +25,16 @@ from . import __version__, sources
 from .config import get_settings
 from .db import create_all, get_db
 from .delivery import DeliveryError, recipients_for, send_newsletter, send_test
-from .generator import generate_image_url, run_generation
+from .generator import run_generation
 from .integrations import IntegrationError, hubspot_fetch_prospects
 from .llm import codex
 from .mailer import send_system_email
-from .models import Contact, Delivery, Newsletter, User, UserSettings
+from .mcp_server import build_mcp_app, mcp_session_manager_run
+from .models import ApiToken, Contact, Delivery, Newsletter, OAuthClient, User, UserSettings
+from . import oauth
 from .render import render_newsletter
 from .scheduler import DAYS, start_background_scheduler
+from .services import blank_newsletter, clean_email, image_job, own_newsletter, upsert_contact
 from .security import (
     consume_token, csrf_token_for, decrypt, encrypt, hash_password, issue_token, password_problem,
     verify_password,
@@ -55,7 +58,8 @@ async def lifespan(app: FastAPI):
     create_all()
     if settings.scheduler_enabled:
         start_background_scheduler(_stop)
-    yield
+    async with mcp_session_manager_run():
+        yield
     _stop.set()
 
 
@@ -66,7 +70,7 @@ app.add_middleware(
 )
 app.mount("/static", StaticFiles(directory=str(BASE_DIR / "static")), name="static")
 
-CSRF_EXEMPT_PREFIXES = ("/u/",)
+CSRF_EXEMPT_PREFIXES = ("/u/", "/oauth/register", "/oauth/token", "/oauth/revoke")
 
 
 @app.middleware("http")
@@ -137,21 +141,6 @@ def current_user(request: Request, db: Session = Depends(get_db)) -> User:
         user.settings = UserSettings(user_id=user.id)
         db.flush()
     return user
-
-
-def own_newsletter(db: Session, user: User, newsletter_id: int) -> Newsletter:
-    """Isolation : une newsletter n'est accessible qu'à son propriétaire."""
-    n = db.scalar(select(Newsletter).where(Newsletter.id == newsletter_id, Newsletter.user_id == user.id))
-    if n is None:
-        raise HTTPException(404)
-    return n
-
-
-def clean_email(value: str) -> str | None:
-    try:
-        return validate_email(value.strip(), check_deliverability=False).normalized.lower()
-    except EmailNotValidError:
-        return None
 
 
 _attempts: dict[str, list[float]] = defaultdict(list)
@@ -267,9 +256,14 @@ async def login(request: Request, db: Session = Depends(get_db)):
         send_verification(db, user)
         return render(request, "auth/login.html", {
             "error": "Adresse non confirmée. Un nouveau lien vient de vous être envoyé.", "email": email}, 400)
+    next_url = safe_next(request.session.get("next"))
     request.session.clear()
     request.session["uid"] = user.id
-    return redirect("/")
+    return redirect(next_url)
+
+
+def safe_next(url: str | None) -> str:
+    return url if url and url.startswith("/") and not url.startswith("//") else "/"
 
 
 @app.post("/logout")
@@ -361,12 +355,9 @@ async def create_newsletter(request: Request, background: BackgroundTasks,
                             user: User = Depends(current_user), db: Session = Depends(get_db)):
     form = await request.form()
     mode = form.get("mode", "ai")
-    n = Newsletter(user_id=user.id, topic=str(form.get("topic", ""))[:2000],
-                   instructions=str(form.get("instructions", ""))[:4000],
-                   status="generating" if mode == "ai" else "draft")
-    if mode != "ai":
-        n.subject = n.topic[:300] or "Nouvelle newsletter"
-        n.sections = [{"title": "Première section", "body": "", "image_prompt": "", "image_url": ""}]
+    n = blank_newsletter(user, str(form.get("topic", "")), str(form.get("instructions", "")))
+    if mode == "ai":
+        n.status, n.subject, n.sections = "generating", "", []
     db.add(n)
     db.flush()
     if mode == "ai":
@@ -442,26 +433,6 @@ async def regenerate(nid: int, request: Request, background: BackgroundTasks,
     return redirect(f"/newsletters/{n.id}")
 
 
-def _image_job(nid: int, user_id: int, index: int | None, prompt: str) -> None:
-    from .db import session_scope
-
-    with session_scope() as db:
-        n = db.get(Newsletter, nid)
-        user = db.get(User, user_id)
-        try:
-            url = generate_image_url(db, user, prompt)
-            if index is None:
-                n.hero_image_url = url
-            else:
-                sections = list(n.sections)
-                sections[index] = {**sections[index], "image_url": url, "image_prompt": prompt}
-                n.sections = sections
-            n.error = ""
-        except Exception as exc:  # noqa: BLE001
-            n.error = f"Image : {exc}"
-        n.status = "draft"
-
-
 @app.post("/newsletters/{nid}/image")
 async def regenerate_image(nid: int, request: Request, background: BackgroundTasks,
                            user: User = Depends(current_user), db: Session = Depends(get_db)):
@@ -479,7 +450,7 @@ async def regenerate_image(nid: int, request: Request, background: BackgroundTas
         return redirect(f"/newsletters/{n.id}")
     n.status = "generating"
     db.commit()
-    background.add_task(_image_job, n.id, user.id, index, prompt)
+    background.add_task(image_job, n.id, user.id, index, prompt)
     return redirect(f"/newsletters/{n.id}")
 
 
@@ -558,20 +529,6 @@ def contacts_page(request: Request, user: User = Depends(current_user), db: Sess
                                              "hubspot_ready": bool(user.settings.hubspot_token_enc)})
 
 
-def upsert_contact(db: Session, user: User, data: dict, source: str) -> bool:
-    email = clean_email(data.get("email", ""))
-    if not email:
-        return False
-    c = db.scalar(select(Contact).where(Contact.user_id == user.id, Contact.email == email))
-    if c is None:
-        c = Contact(user_id=user.id, email=email, source=source)
-        db.add(c)
-    for field in ("first_name", "last_name", "company", "hubspot_id"):
-        if data.get(field):
-            setattr(c, field, str(data[field])[:200])
-    return True
-
-
 @app.post("/contacts")
 async def add_contacts(request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
     form = await request.form()
@@ -624,7 +581,7 @@ DAYS_FR = {"mon": "Lun", "tue": "Mar", "wed": "Mer", "thu": "Jeu", "fri": "Ven",
 
 
 @app.get("/settings", response_class=HTMLResponse)
-def settings_page(request: Request, user: User = Depends(current_user)):
+def settings_page(request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
     s = user.settings
     return render(request, "settings.html", {
         "user": user, "s": s, "days": DAYS_FR,
@@ -633,6 +590,7 @@ def settings_page(request: Request, user: User = Depends(current_user)):
         "has": {k: bool(getattr(s, k)) for k in ("llm_api_key_enc", "image_api_key_enc", "smtp_password_enc",
                                                   "mailchimp_api_key_enc", "hubspot_token_enc")},
         "tab": request.query_params.get("tab", "editorial"),
+        **connectors_context(db, user),
     })
 
 
@@ -730,3 +688,95 @@ async def delete_account(request: Request, user: User = Depends(current_user), d
     db.delete(user)
     request.session.clear()
     return redirect("/login")
+
+
+# --- OAuth (consentement) & connecteurs IA (MCP) ---------------------------------
+
+app.include_router(oauth.router)
+
+
+def optional_user(request: Request, db: Session) -> User | None:
+    uid = request.session.get("uid")
+    return db.get(User, uid) if uid else None
+
+
+@app.get("/oauth/authorize", response_class=HTMLResponse)
+def authorize_form(request: Request, db: Session = Depends(get_db)):
+    params = request.query_params
+    client, error = oauth.validate_authorize_params(db, params)
+    if client is None:
+        return render(request, "oauth/error.html", {"error": error}, 400)
+    if error:
+        return oauth.authorization_redirect(params["redirect_uri"], error="invalid_request",
+                                            error_description=error, state=params.get("state", ""))
+    user = optional_user(request, db)
+    if user is None:
+        request.session["next"] = str(request.url.path) + "?" + str(request.url.query)
+        flash(request, f"Connectez-vous pour autoriser « {client.client_name} ».")
+        return redirect("/login")
+    return render(request, "oauth/consent.html", {"client": client, "user": user, "params": dict(params),
+                                                  "redirect_host": urlparse(params["redirect_uri"]).netloc})
+
+
+@app.post("/oauth/authorize")
+async def authorize(request: Request, db: Session = Depends(get_db)):
+    user = optional_user(request, db)
+    if user is None:
+        raise LoginRequired()
+    form = await request.form()
+    params = {k: str(form.get(k, "")) for k in ("client_id", "redirect_uri", "response_type", "code_challenge",
+                                                "code_challenge_method", "state", "scope", "resource")}
+    client, error = oauth.validate_authorize_params(db, params)
+    if client is None:
+        return render(request, "oauth/error.html", {"error": error}, 400)
+    if error or form.get("decision") != "allow":
+        return oauth.authorization_redirect(params["redirect_uri"], error="access_denied", state=params["state"],
+                                            iss=oauth.issuer())
+    code = oauth.create_code(db, client, user, params)
+    return oauth.authorization_redirect(params["redirect_uri"], code=code, state=params["state"],
+                                        iss=oauth.issuer())
+
+
+def connectors_context(db: Session, user: User) -> dict:
+    tokens = list(db.scalars(select(ApiToken).where(ApiToken.user_id == user.id, ApiToken.revoked.is_(False))
+                             .order_by(ApiToken.created_at.desc())))
+    personal = [t for t in tokens if t.kind == "personal"]
+    client_ids = sorted({t.client_id for t in tokens if t.kind in ("access", "refresh") and t.client_id})
+    clients = [db.get(OAuthClient, cid) for cid in client_ids]
+    return {"mcp_url": oauth.mcp_resource_url(), "personal_tokens": personal,
+            "oauth_clients": [c for c in clients if c is not None],
+            "new_token": None}
+
+
+@app.post("/settings/connectors/token")
+async def create_personal_token(request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    form = await request.form()
+    name = str(form.get("name", "")).strip()[:200] or "Jeton personnel"
+    token = oauth.issue_api_token(db, user.id, "personal", name=name)
+    ctx = connectors_context(db, user)
+    ctx["new_token"] = token
+    return render(request, "settings.html", {"user": user, "s": user.settings, "days": DAYS_FR, "tab": "connectors",
+                                             "has": {}, **ctx})
+
+
+@app.post("/settings/connectors/token/{tid}/revoke")
+def revoke_personal_token(tid: int, request: Request, user: User = Depends(current_user),
+                          db: Session = Depends(get_db)):
+    t = db.scalar(select(ApiToken).where(ApiToken.id == tid, ApiToken.user_id == user.id))
+    if t is None:
+        raise HTTPException(404)
+    t.revoked = True
+    flash(request, "Jeton révoqué.")
+    return redirect("/settings?tab=connectors")
+
+
+@app.post("/settings/connectors/client/{client_id}/revoke")
+def revoke_client(client_id: str, request: Request, user: User = Depends(current_user),
+                  db: Session = Depends(get_db)):
+    oauth.revoke_client_for_user(db, user.id, client_id)
+    flash(request, "Accès révoqué.")
+    return redirect("/settings?tab=connectors")
+
+
+# Serveur MCP (Streamable HTTP) sur /mcp — monté en dernier pour ne masquer aucune route.
+app.mount("/", build_mcp_app())
